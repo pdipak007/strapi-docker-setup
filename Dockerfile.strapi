@@ -1,0 +1,50 @@
+FROM node:20-alpine
+
+WORKDIR /srv/app
+
+# Install dependencies needed for PostgreSQL
+RUN apk add --no-cache postgresql-client
+
+# Copy package files if they exist
+COPY package*.json ./
+
+# Set environment to skip interactive prompts
+ENV STRAPI_DISABLE_UPDATE_NOTIFICATION=true
+ENV STRAPI_TELEMETRY_DISABLED=true
+
+# Install Strapi globally with all flags to avoid prompts
+RUN npm config set fund false && \
+    npm config set update-notifier false
+
+# Create a startup script
+RUN echo '#!/bin/sh' > /usr/local/bin/start.sh && \
+    echo 'if [ ! -f package.json ]; then' >> /usr/local/bin/start.sh && \
+    echo '  echo "Creating new Strapi project..."' >> /usr/local/bin/start.sh && \
+    echo '  npx -y create-strapi-app@latest . --quickstart --no-run --skip-cloud --ts=false' >> /usr/local/bin/start.sh && \
+    echo '  # Update database config' >> /usr/local/bin/start.sh && \
+    echo '  cat > config/database.js << EOF' >> /usr/local/bin/start.sh && \
+    echo 'module.exports = ({ env }) => ({' >> /usr/local/bin/start.sh && \
+    echo '  connection: {' >> /usr/local/bin/start.sh && \
+    echo '    client: "postgres",' >> /usr/local/bin/start.sh && \
+    echo '    connection: {' >> /usr/local/bin/start.sh && \
+    echo '      host: env("DATABASE_HOST", "postgres"),' >> /usr/local/bin/start.sh && \
+    echo '      port: env.int("DATABASE_PORT", 5432),' >> /usr/local/bin/start.sh && \
+    echo '      database: env("DATABASE_NAME", "strapi_db"),' >> /usr/local/bin/start.sh && \
+    echo '      user: env("DATABASE_USERNAME", "strapi"),' >> /usr/local/bin/start.sh && \
+    echo '      password: env("DATABASE_PASSWORD", "strapi_password"),' >> /usr/local/bin/start.sh && \
+    echo '      ssl: env.bool("DATABASE_SSL", false)' >> /usr/local/bin/start.sh && \
+    echo '    },' >> /usr/local/bin/start.sh && \
+    echo '    debug: false' >> /usr/local/bin/start.sh && \
+    echo '  }' >> /usr/local/bin/start.sh && \
+    echo '});' >> /usr/local/bin/start.sh && \
+    echo 'EOF' >> /usr/local/bin/start.sh && \
+    echo 'fi' >> /usr/local/bin/start.sh && \
+    echo 'if [ ! -d node_modules ]; then' >> /usr/local/bin/start.sh && \
+    echo '  npm install' >> /usr/local/bin/start.sh && \
+    echo 'fi' >> /usr/local/bin/start.sh && \
+    echo 'npm run develop' >> /usr/local/bin/start.sh && \
+    chmod +x /usr/local/bin/start.sh
+
+EXPOSE 1337
+
+CMD ["/bin/sh", "/usr/local/bin/start.sh"]
